@@ -1,6 +1,7 @@
 node_modules/
 .verify/
-scripts/
+scripts/*
+!scripts/host-route.test.mjs
 *.log
 .DS_Store
 Thumbs.db

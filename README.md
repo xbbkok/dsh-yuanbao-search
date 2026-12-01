@@ -38,10 +38,27 @@ and *More*. The main panel switches to Yuanbao Search.
 | Search box + **Search** | Opens `/iaimode/search?query=<term>` and renders the answer in the panel |
 | **Home** | Back to the AI-mode home page |
 | **Reload** | Reloads the embedded page |
-| **Open in browser** | Opens the current address in your system browser |
+| **Open in DSH browser** | Opens the current address at top level in the Harness's own real browser |
 
 Sign-in, history and conversations happen on the Yuanbao site itself. The plugin
 never reads, stores or forwards your Yuanbao account information.
+
+## Official-account search, sign-in and the verification page
+
+These flows **cannot** run inside the panel, and the reason is architectural
+rather than a missing feature: the panel renders `so.qq.com` in a cross-site
+iframe, so its `SameSite=Lax` session cookies are withheld from cross-site
+subrequests. The verification page never sees the state it just set, rejects the
+answer, and challenges again — the captcha loops forever no matter how carefully
+you solve it.
+
+**Open in DSH browser** hands the current address to the Harness's own real
+browser (`ctx.browser`): a top-level window with a persistent cookie jar that the
+human can take over. Everything works there. When no browser provider is
+available the button falls back to the system browser.
+
+The Host half exposes exactly one route for this, `POST /yuanbao-search/open`,
+which accepts `https://so.qq.com` addresses only.
 
 ## Why the panel opens in AI mode
 
@@ -61,18 +78,16 @@ Harness interface language. Plugin-card metadata comes from `locale/*.json`.
 
 ## Configuration
 
-The Host half is intentionally empty — it registers no service, route or tool, so
-the bundle cannot fail activation through a name collision. The panel carries its
-own defaults (`https://so.qq.com/iaimode`).
+The Host half registers one thing: the `POST /yuanbao-search/open` route described
+above, and only when a web server is present. It never reads credentials. The
+panel carries its own defaults (`https://so.qq.com/iaimode`).
 
 ## Known limitations
 
+- **Official-account search, sign-in and captcha must be solved at top level**, as
+  explained above; the panel offers **Open in DSH browser** for exactly that.
 - **Web (Sogou) search is unavailable inside the panel.** sogou.com forbids
-  framing, so that path cannot render in-app; use **Open in browser** when you
-  need it.
-- If a Yuanbao page interaction calls `window.open`, the shell still resolves it
-  in the system browser. AI mode does not trigger this; forcing a sandbox would
-  break in-site sign-in, so it is left alone.
+  framing, so that path cannot render in-app.
 - The panel depends on so.qq.com's `/iaimode` route and on the site permitting
   framing. If Tencent changes either, the panel needs a matching update.
 
@@ -81,13 +96,21 @@ own defaults (`https://so.qq.com/iaimode`).
 Plain JavaScript, no build step.
 
 ```
-index.js            Host half: deliberately empty apply()
+index.js            Host half: the guarded "open at top level" route
 client.js           Web half: the panel and the sidebar entry
 cordis.patch.yml    Bundle patch that inserts the plugin row
 locale/{en,zh}.json Plugin-card metadata
 icon.svg            Plugin icon
 docs/screenshot.png README image
 ```
+
+`scripts/host-route.test.mjs` is a dependency-free check of the Host route (URL
+allow-listing, method guard, browser-seam use and fallback):
+
+```bash
+node scripts/host-route.test.mjs      # prints ALL PASS
+```
+
 
 Two details matter when hacking on this:
 

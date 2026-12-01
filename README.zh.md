@@ -36,9 +36,22 @@ dsh plugin --profile <你的profile> add /绝对路径/dsh-yuanbao-search
 | 搜索框 + **Search** | 打开 `/iaimode/search?query=<词>`，答案在面板内渲染 |
 | **Home** | 回到 AI 模式首页 |
 | **Reload** | 重新加载内嵌页面 |
-| **Open in browser** | 用系统浏览器打开当前地址 |
+| **Open in DSH browser** | 在 DSH 自带的真实浏览器里以顶层页面打开当前地址 |
 
 登录、历史记录与对话都发生在元宝站点自身。插件不读取、不保存、不转发你的元宝账号信息。
+
+## 公众号搜索、登录、验证码：为什么在面板里过不去
+
+这三个流程**无法**在面板内完成，原因是架构性的，不是功能缺失：
+面板用跨站 iframe 渲染 `so.qq.com`，而它的会话 Cookie 是 `SameSite=Lax`——
+跨站子请求里**不会被发送**。于是验证码页面看不到自己刚写入的状态，判定未通过，
+再次弹出验证，形成死循环。**无论你点多准、点多少次都不会通过。**
+
+**Open in DSH browser** 会把当前地址交给 Harness 自带的真实浏览器（`ctx.browser`）：
+那是一个带持久 Cookie 库的顶层窗口，人工可以随时接管，所有流程正常。
+若当前环境没有可用的浏览器 provider，按钮会退回系统浏览器。
+
+Host 半只为此暴露了一个路由 `POST /yuanbao-search/open`，仅接受 `https://so.qq.com` 地址。
 
 ## 为什么默认进入 AI 模式
 
@@ -57,15 +70,14 @@ dsh plugin --profile <你的profile> add /绝对路径/dsh-yuanbao-search
 
 ## 配置
 
-Host 半刻意留空——不注册任何服务、路由或工具，这样 bundle 不会因为名字冲突而激活失败。
-面板自带默认地址（`https://so.qq.com/iaimode`）。
+Host 半只注册上面那个 `POST /yuanbao-search/open` 路由（且仅在存在 web server 时），
+不读取任何凭据。面板自带默认地址（`https://so.qq.com/iaimode`）。
 
 ## 已知限制
 
-- **面板内用不了「网页 / 搜狗」搜索。** sogou.com 禁止被嵌入，这条路径无法在应用内渲染；
-  需要时用 **Open in browser**。
-- 元宝页面若触发 `window.open`，外壳仍会用系统浏览器打开。AI 模式默认不会触发；
-  强行加 sandbox 会破坏站内登录能力，因此没有这么做。
+- **公众号搜索、登录、验证码必须在顶层页面完成**，原因见上文；面板为此提供了
+  **Open in DSH browser**。
+- **面板内用不了「网页 / 搜狗」搜索。** sogou.com 禁止被嵌入，这条路径无法在应用内渲染。
 - 面板依赖 so.qq.com 的 `/iaimode` 路径，以及站点允许被嵌入。
   若腾讯调整其中任一，面板需要同步更新。
 
@@ -74,12 +86,19 @@ Host 半刻意留空——不注册任何服务、路由或工具，这样 bundl
 纯 JavaScript，无构建步骤。
 
 ```
-index.js            Host 半：apply() 刻意为空
+index.js            Host 半：受控的「顶层打开」路由
 client.js           Web 半：面板本体与侧栏入口
 cordis.patch.yml    bundle 补丁，插入插件行
 locale/{en,zh}.json 插件卡片元数据
 icon.svg            插件图标
 docs/screenshot.png README 配图
+scripts/host-route.test.mjs  Host 路由的离线自测
+```
+
+自测（无需依赖，输出 `ALL PASS`）：
+
+```bash
+node scripts/host-route.test.mjs
 ```
 
 改代码时有两个要点：

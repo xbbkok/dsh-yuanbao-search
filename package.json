@@ -1,6 +1,6 @@
 {
   "name": "dsh-yuanbao-search",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Yuanbao Search (so.qq.com) as a main panel inside the DeepSeek Harness Web UI, in Chinese and English.",
   "keywords": [
     "dsh",

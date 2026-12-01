@@ -21,8 +21,9 @@ window.__ModuleLoader__.load({
       home: '首页',
       reload: '刷新',
       external: '浏览器打开',
-      hint: '答案在面板内生成；登录、历史与对话都保存在元宝站内，DSH 不保存你的账号信息。',
-      blocked: '元宝搜索没有在面板内加载。可能是网络问题或站点限制了嵌入，可以用「浏览器打开」。',
+      openTopLevel: '在 DSH 浏览器打开',
+      hint: '公众号、登录、验证码这类流程需要顶层页面（iframe 里 SameSite Cookie 会被拦，验证永远过不去），请用「在 DSH 浏览器打开」。',
+      blocked: '元宝搜索没有在面板内加载。可能是网络问题或站点限制了嵌入，请用「在 DSH 浏览器打开」。',
     }
 
     const EN = {
@@ -32,8 +33,9 @@ window.__ModuleLoader__.load({
       home: 'Home',
       reload: 'Reload',
       external: 'Open in browser',
-      hint: 'Answers are produced inside the panel; sign-in, history and chats stay on the Yuanbao site and the Harness stores no account details.',
-      blocked: 'Yuanbao Search did not load in the panel. The site may block embedding or the network may be down; try Open in browser.',
+      openTopLevel: 'Open in DSH browser',
+      hint: 'Official-account search, sign-in and the verification page need a top-level page: SameSite cookies are withheld inside an iframe, so the captcha never passes. Use Open in DSH browser for those.',
+      blocked: 'Yuanbao Search did not load in the panel. The site may block embedding or the network may be down; use Open in DSH browser.',
     }
 
     const CSS = `
@@ -98,6 +100,7 @@ window.__ModuleLoader__.load({
       const [address, setAddress] = React.useState(base)
       const [reloadKey, setReloadKey] = React.useState(0)
       const [failed, setFailed] = React.useState(false)
+      const [busy, setBusy] = React.useState(false)
 
       const submit = (event) => {
         event.preventDefault()
@@ -114,6 +117,30 @@ window.__ModuleLoader__.load({
       const reload = () => {
         setFailed(false)
         setReloadKey((n) => n + 1)
+      }
+
+      // Official-account search, sign-in and the verification page cannot run in a
+      // cross-site iframe: SameSite=Lax session cookies are withheld from
+      // cross-site subrequests, so the verification state never sticks and the
+      // captcha loops. Those flows need a top-level page, so ask the Host half to
+      // open the address in the Harness's own real browser, and fall back to the
+      // system browser when that is not available.
+      const openTopLevel = async () => {
+        setBusy(true)
+        try {
+          const response = await fetch('/yuanbao-search/open', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ url: address }),
+          })
+          const result = await response.json().catch(() => ({}))
+          if (result && result.ok) return
+        } catch {
+          // fall through to the system browser
+        } finally {
+          setBusy(false)
+        }
+        window.open(address, '_blank', 'noopener')
       }
 
       return h(
@@ -137,8 +164,8 @@ window.__ModuleLoader__.load({
           h('button', { className: 'ybs-btn', type: 'button', onClick: reload }, t('reload')),
           h(
             'button',
-            { className: 'ybs-btn', type: 'button', onClick: () => window.open(address, '_blank', 'noopener') },
-            t('external'),
+            { className: 'ybs-btn ybs-btn-primary', type: 'button', onClick: openTopLevel, disabled: busy },
+            t('openTopLevel'),
           ),
         ),
         h(
